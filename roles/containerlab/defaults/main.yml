@@ -1,0 +1,6 @@
+---
+containerlab_topology_file: lab/containerlab/clab.yaml
+containerlab_lab_name: k8s-bgp-lab
+containerlab_expected_node_count: 4
+kind_node_image: kindest/node:v1.37.0
+kind_cluster_name: k8s

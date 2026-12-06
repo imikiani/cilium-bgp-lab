@@ -1,0 +1,3 @@
+---
+cilium_helm_repository_url: https://helm.cilium.io/
+cilium_bgp_manifest: /home/vagrant/lab/bgp-peering.yaml

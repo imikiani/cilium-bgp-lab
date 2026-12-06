@@ -1,0 +1,4 @@
+---
+helm_version: "4.3.2"
+kind_version: "0.33.0"
+cilium_cli_version: "0.20.3"

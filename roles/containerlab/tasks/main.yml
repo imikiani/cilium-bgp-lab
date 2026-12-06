@@ -1,0 +1,70 @@
+---
+- name: Pre-pull Kind node image
+  ansible.builtin.command:
+    cmd: docker pull {{ kind_node_image }}
+  changed_when: false
+
+- name: Inspect Containerlab topology state
+  ansible.builtin.command:
+    cmd: >-
+      containerlab inspect -t {{ containerlab_topology_file }}
+      --format json --log-level error
+  register: containerlab_inspect
+  changed_when: false
+  failed_when: false
+
+- name: Set topology running state
+  ansible.builtin.set_fact:
+    containerlab_topology_running: >-
+      {{
+        (
+          (containerlab_inspect.stdout | from_json)
+          .get(containerlab_lab_name, [])
+          | length
+        ) == containerlab_expected_node_count
+        and
+        (
+          (containerlab_inspect.stdout | from_json)
+          .get(containerlab_lab_name, [])
+          | selectattr('state', 'equalto', 'running')
+          | list
+          | length
+        ) == containerlab_expected_node_count
+      }}
+  when: containerlab_inspect.rc == 0
+
+- name: Deploy Containerlab topology
+  ansible.builtin.command:
+    cmd: containerlab deploy -t {{ containerlab_topology_file }}
+  when: not (containerlab_topology_running | default(false))
+
+- name: Ensure the kubeconfig directory is owned by vagrant
+  ansible.builtin.file:
+    path: "{{ vagrant_kubeconfig | dirname }}"
+    state: directory
+    owner: vagrant
+    group: vagrant
+    mode: "0700"
+  become: true
+
+- name: Check whether Kind created a kubeconfig
+  ansible.builtin.stat:
+    path: "{{ vagrant_kubeconfig }}"
+  register: deployed_kubeconfig
+
+- name: Ensure the deployed kubeconfig is owned by vagrant
+  ansible.builtin.file:
+    path: "{{ vagrant_kubeconfig }}"
+    state: file
+    owner: vagrant
+    group: vagrant
+    mode: "0600"
+  become: true
+  when: deployed_kubeconfig.stat.exists
+
+- name: Export Kind kubeconfig for vagrant
+  ansible.builtin.command:
+    cmd: >-
+      kind export kubeconfig --name {{ kind_cluster_name }}
+      --kubeconfig {{ vagrant_kubeconfig }}
+  changed_when: false

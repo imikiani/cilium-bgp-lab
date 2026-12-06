@@ -1,0 +1,48 @@
+apiVersion: cilium.io/v2
+kind: CiliumBGPClusterConfig
+metadata:
+  name: bgp-r1
+spec:
+  nodeSelector:
+    matchLabels:
+      bgp-peer: "true"
+  bgpInstances:
+  - name: "instance-65000"
+    localASN: 65000
+    peers:
+    - name: "r1-peer-worker01"
+      peerASN: 65001
+      peerAddress: "10.0.0.2"
+      peerConfigRef:
+        name: "r1-peer-config"
+    - name: "r1-peer-worker02"
+      peerASN: 65001
+      peerAddress: "10.0.0.5"
+      peerConfigRef:
+        name: "r1-peer-config"
+---
+apiVersion: cilium.io/v2
+kind: CiliumBGPPeerConfig
+metadata:
+  name: r1-peer-config
+spec:
+  timers:
+    holdTimeSeconds: 90
+    keepAliveTimeSeconds: 30
+  families:
+  - afi: ipv4
+    safi: unicast
+    advertisements:
+      matchLabels:
+        advertise: "bgp"
+
+---
+apiVersion: cilium.io/v2
+kind: CiliumBGPAdvertisement
+metadata:
+  name: bgp-advertisement-pods
+  labels:
+    advertise: "bgp"
+spec:
+  advertisements:
+  - advertisementType: "PodCIDR"

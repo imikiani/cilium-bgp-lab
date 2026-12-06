@@ -1,0 +1,63 @@
+---
+- name: Get Kind control-plane IP address
+  ansible.builtin.shell: >-
+    docker inspect k8s-control-plane --format
+    '{{ "{{" }}range .NetworkSettings.Networks{{ "}}" }}{{ "{{" }}.IPAddress{{ "}}" }}{{ "{{" }}end{{ "}}" }}'
+  register: control_plane_ip
+  changed_when: false
+
+- name: Install Python Kubernetes client
+  ansible.builtin.apt:
+    name: python3-kubernetes
+    state: present
+  become: true
+
+- name: Configure Cilium
+  block:
+    - name: Add Cilium Helm repository
+      kubernetes.core.helm_repository:
+        name: cilium
+        repo_url: "{{ cilium_helm_repository_url }}"
+
+    - name: Install Cilium
+      kubernetes.core.helm:
+        name: cilium
+        chart_ref: cilium/cilium
+        release_namespace: kube-system
+        state: present
+        kubeconfig: "{{ vagrant_kubeconfig }}"
+        values:
+          bgpControlPlane:
+            enabled: true
+          operator:
+            rollOutPods: true
+          routingMode: native
+          autoDirectNodeRoutes: true
+          ipv4NativeRoutingCIDR: "10.0.0.0/8"
+          k8sServiceHost: "{{ control_plane_ip.stdout }}"
+          k8sServicePort: 6443
+
+    - name: Wait for all kube-system pods to be Running
+      kubernetes.core.k8s_info:
+        kind: Pod
+        namespace: kube-system
+        kubeconfig: "{{ vagrant_kubeconfig }}"
+      register: kube_system_pods
+      until: >
+        kube_system_pods is succeeded and
+        (kube_system_pods.resources | default([]) | length > 0) and
+        (
+          kube_system_pods.resources
+          | default([])
+          | map(attribute='status.phase')
+          | unique
+          | list
+        ) == ['Running']
+      retries: 60
+      delay: 10
+
+    - name: Apply Cilium BGP peering manifest
+      kubernetes.core.k8s:
+        state: present
+        src: "{{ cilium_bgp_manifest }}"
+        kubeconfig: "{{ vagrant_kubeconfig }}"

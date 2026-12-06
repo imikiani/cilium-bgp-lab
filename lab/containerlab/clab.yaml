@@ -1,0 +1,40 @@
+name: k8s-bgp-lab
+
+topology:
+  nodes:
+    r1:
+      kind: linux
+      image: quay.io/frrouting/frr:9.1.0
+      binds:
+        - router-frr.conf:/etc/frr/frr.conf
+        - daemons:/etc/frr/daemons
+      exec:
+        - ip addr add 10.0.0.2/30 dev eth1
+        - ip link set eth1 up
+        - ip addr add 10.0.0.5/30 dev eth2
+        - ip link set eth2 up
+        - /usr/lib/frr/frrinit.sh start
+
+    k8s:
+      kind: k8s-kind
+      startup-config: kind-config.yaml
+      wait: 0s
+
+    k8s-control-plane:
+      kind: ext-container
+
+    k8s-worker:
+      kind: ext-container
+      exec:
+        - ip addr add 10.0.0.1/30 dev eth1
+        - ip link set eth1 up
+
+    k8s-worker2:
+      kind: ext-container
+      exec:
+        - ip addr add 10.0.0.6/30 dev eth1
+        - ip link set eth1 up
+
+  links:
+    - endpoints: ["r1:eth1", "k8s-worker:eth1"]
+    - endpoints: ["r1:eth2", "k8s-worker2:eth1"]

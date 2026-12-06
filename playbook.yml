@@ -1,0 +1,8 @@
+- name: Set up and configure the Cilium BGP lab
+  hosts: all
+
+  roles:
+    - role: host_setup
+      become: true
+    - containerlab
+    - cilium

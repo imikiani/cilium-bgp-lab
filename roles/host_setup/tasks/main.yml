@@ -1,0 +1,92 @@
+---
+- name: Remove stale DNS settings from the Ubuntu 22.04 box
+  ansible.builtin.lineinfile:
+    path: /etc/systemd/resolved.conf
+    regexp: "^{{ item }}="
+    state: absent
+  loop:
+    - DNS
+    - DNSSEC
+  register: resolved_config
+  become: true
+  when:
+    - ansible_facts["distribution"] == "Ubuntu"
+    - ansible_facts["distribution_version"] == "22.04"
+
+- name: Restart systemd-resolved after removing stale DNS settings
+  ansible.builtin.systemd:
+    name: systemd-resolved
+    state: restarted
+  become: true
+  when:
+    - ansible_facts["distribution"] == "Ubuntu"
+    - ansible_facts["distribution_version"] == "22.04"
+    - resolved_config is changed
+
+- name: Install host prerequisites
+  ansible.builtin.apt:
+    update_cache: true
+    name:
+      - curl
+      - wget
+      - tar
+      - git
+      - docker.io
+    state: present
+
+- name: Ensure Docker is started and enabled
+  ansible.builtin.systemd:
+    name: docker
+    state: started
+    enabled: true
+
+- name: Install Containerlab
+  ansible.builtin.shell: bash -c "$(curl -sL https://get.containerlab.dev)"
+  args:
+    creates: /usr/bin/containerlab
+
+- name: Add vagrant to Docker and Containerlab groups
+  ansible.builtin.user:
+    name: vagrant
+    groups:
+      - docker
+      - clab_admins
+    append: true
+
+- name: Refresh connection after updating vagrant's groups
+  ansible.builtin.meta: reset_connection
+
+
+- name: Install Helm
+  ansible.builtin.shell: |
+    curl -fsSL https://get.helm.sh/helm-v{{ helm_version }}-linux-amd64.tar.gz | tar -xz
+    mv linux-amd64/helm /usr/local/bin/helm
+    chmod +x /usr/local/bin/helm
+    rm -rf linux-amd64
+  args:
+    creates: /usr/local/bin/helm
+
+- name: Install Cilium CLI
+  ansible.builtin.shell: |
+    curl -L --fail --remote-name-all https://github.com/cilium/cilium-cli/releases/download/v{{ cilium_cli_version }}/cilium-linux-amd64.tar.gz
+    tar xzvfC cilium-linux-amd64.tar.gz /usr/local/bin
+    rm cilium-linux-amd64.tar.gz
+  args:
+    creates: /usr/local/bin/cilium
+
+- name: Install Kind
+  ansible.builtin.shell: |
+    curl -Lo ./kind https://kind.sigs.k8s.io/dl/v{{ kind_version }}/kind-linux-amd64
+    chmod +x ./kind
+    mv ./kind /usr/local/bin/kind
+  args:
+    creates: /usr/local/bin/kind
+
+- name: Install kubectl
+  ansible.builtin.shell: |
+    KUBECTL_VERSION=$(curl -L -s https://dl.k8s.io/release/stable.txt)
+    curl -LO "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/amd64/kubectl"
+    chmod +x ./kubectl
+    mv ./kubectl /usr/local/bin/kubectl
+  args:
+    creates: /usr/local/bin/kubectl
